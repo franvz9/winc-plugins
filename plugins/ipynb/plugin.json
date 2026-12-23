@@ -1,0 +1,35 @@
+{
+  "$schema": "https://winc.si/schema/plugin.schema.json",
+  "manifestVersion": 1,
+  "type": "code",
+  "license": "MIT",
+  "id": "winc.ipynb",
+  "name": "%plugin.name%",
+  "version": "1.0.0",
+  "winc": ">=0.3.602",
+  "description": "%plugin.description%",
+  "permissions": [
+    { "kind": "process", "command": "${plugin:dir}/.winc-bin/winc-ipynb" },
+    { "kind": "process", "command": "${plugin:dir}/.winc-bin/winc-ipynb.exe" },
+    "file"
+  ],
+  "main": {
+    "command": {
+      "macos": "${plugin:dir}/.winc-bin/winc-ipynb",
+      "linux": "${plugin:dir}/.winc-bin/winc-ipynb",
+      "windows": "${plugin:dir}/.winc-bin/winc-ipynb.exe"
+    },
+    "platforms": ["macos", "linux", "windows"]
+  },
+  "contributes": {
+    "pages": [
+      {
+        "id": "notebook",
+        "title": "%page.notebook%",
+        "opens": [
+          "*.ipynb"
+        ]
+      }
+    ]
+  }
+}

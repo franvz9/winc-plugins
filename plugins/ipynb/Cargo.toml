@@ -1,0 +1,24 @@
+[package]
+name = "winc-ipynb"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "winc-ipynb"
+path = "src/main.rs"
+
+[dependencies]
+winc-plugin = { path = "../../crates/winc-plugin" }
+winc-ipynb-charts = { path = "charts" }
+serde_json = { version = "1", features = ["preserve_order"] }
+indexmap = "2"
+regex = { version = "1", default-features = false, features = ["std", "unicode-perl", "unicode-case"] }
+sha2 = { version = "0.10", default-features = false }
+getrandom = "0.3"
+html-escape = "0.2"
+unicode-width = { version = "0.2", default-features = false }
+unicode-general-category = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

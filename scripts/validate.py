@@ -80,8 +80,9 @@ def main() -> int:
 
         if manifest.get("manifestVersion") != 1 or type(manifest.get("manifestVersion")) is not int:
             errors.append(f"[{name}] manifestVersion must be 1")
-        if manifest.get("type") != "declarative" or "main" in manifest:
-            errors.append(f"[{name}] expected a declarative manifest without main")
+        expected_type = "code" if "main" in manifest else "declarative"
+        if manifest.get("type") != expected_type:
+            errors.append(f"[{name}] type must be '{expected_type}'")
         if not isinstance(manifest.get("license"), str) or not manifest["license"].strip():
             errors.append(f"[{name}] missing license declaration")
         if not (pdir / "LICENSE").is_file():
@@ -112,7 +113,8 @@ def main() -> int:
 
         # Icons check
         icons_dir = pdir / "icons"
-        referenced_icons = set(re.findall(r'"icons/([^"]+)"', raw_json))
+        sources = [raw_json, *(f.read_text(encoding="utf-8") for f in pdir.rglob("*.rs"))]
+        referenced_icons = set(re.findall(r'"icons/([^"]+)"', "\n".join(sources)))
         for icon in sorted(referenced_icons):
             icon_path = icons_dir / icon
             if not icon_path.exists():

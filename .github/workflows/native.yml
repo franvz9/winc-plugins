@@ -1,0 +1,241 @@
+name: Native plugins
+
+on:
+  push:
+    branches: [main]
+    tags: ["native-v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, native-v*
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  PDFIUM_RELEASE: chromium/8152
+  # One plugin per line: folder in plugins/, then the binary name without extension.
+  PLUGINS: |
+    typst winc-typst
+    image-annotator winc-image-annotator
+    pdfium winc-pdfium
+    ipynb winc-ipynb
+    sqlite-viewer winc-sqlite-viewer
+    agent winc-agent
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_type == 'branch')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --component clippy,rustfmt --no-self-update
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        if: runner.os == 'Linux'
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Test
+        run: cargo test --workspace --no-fail-fast
+
+  tag:
+    if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    outputs:
+      name: ${{ steps.name.outputs.name }}
+    steps:
+      - id: name
+        env:
+          INPUT: ${{ inputs.tag }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          name="${INPUT:-$REF_NAME}"
+          case "$name" in
+            native-v?*) ;;
+            *) echo "Tag must start with native-v: $name" >&2; exit 1 ;;
+          esac
+          case "$name" in
+            *[!0-9A-Za-z._-]*) echo "Tag has unsupported characters: $name" >&2; exit 1 ;;
+          esac
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: tag
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macos-arm64
+            os: macos-latest
+            target: aarch64-apple-darwin
+            selftest: true
+            pdfium: mac-arm64
+            pdfium_sha256: 30b0c3f55448840f0947b54bedbe35185bbaccbadd35b8cd960270d6fa6caf80
+            pdfium_library: lib/libpdfium.dylib
+          - name: macos-x64
+            os: macos-latest
+            target: x86_64-apple-darwin
+            selftest: false
+            pdfium: mac-x64
+            pdfium_sha256: acb975e637ffa1f41430205c62baacac70e34b60811e22fc0e0274dfcd601fcc
+            pdfium_library: lib/libpdfium.dylib
+          - name: linux-x64
+            os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            selftest: true
+            pdfium: linux-x64
+            pdfium_sha256: 384ab5c51882408a143a21f9c14dcd2caf1f75280ae41c554d0489b46c3dba9f
+            pdfium_library: lib/libpdfium.so
+          - name: linux-arm64
+            os: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+            selftest: true
+            pdfium: linux-arm64
+            pdfium_sha256: c6ed1a91234aede0cfafdc09c401b83bd44ac69deafc4599fda75d511c36403e
+            pdfium_library: lib/libpdfium.so
+          - name: windows-x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            selftest: true
+            pdfium: win-x64
+            pdfium_sha256: cee2b0e9990bc67c0721774932961b9dbf2766046c10eec925acd4cfba6fdfe3
+            pdfium_library: bin/pdfium.dll
+          - name: windows-arm64
+            os: windows-11-arm
+            target: aarch64-pc-windows-msvc
+            selftest: true
+            pdfium: win-arm64
+            pdfium_sha256: 8614b10c6a780acc3ae9fdd425d6b61f9d22ae84301b19e1ac82f573930c217c
+            pdfium_library: bin/pdfium.dll
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal --target "${{ matrix.target }}" --no-self-update
+          rustup default stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - name: Build
+        run: cargo build --release --workspace --target "${{ matrix.target }}"
+      - name: Fetch PDFium
+        env:
+          PDFIUM: ${{ matrix.pdfium }}
+          PDFIUM_SHA256: ${{ matrix.pdfium_sha256 }}
+          PDFIUM_LIBRARY: ${{ matrix.pdfium_library }}
+        run: |
+          mkdir -p pdfium-src
+          curl -fsSL --retry 3 -o pdfium.tgz \
+            "https://github.com/bblanchon/pdfium-binaries/releases/download/${PDFIUM_RELEASE}/pdfium-${PDFIUM}.tgz"
+          actual=$(openssl dgst -sha256 pdfium.tgz | awk '{print $NF}')
+          if [ "$actual" != "$PDFIUM_SHA256" ]; then
+            echo "pdfium-${PDFIUM}.tgz has SHA-256 $actual" >&2
+            exit 1
+          fi
+          tar -xzf pdfium.tgz -C pdfium-src "$PDFIUM_LIBRARY" LICENSE
+      - name: Stage
+        env:
+          TARGET: ${{ matrix.target }}
+          PDFIUM_LIBRARY: ${{ matrix.pdfium_library }}
+        run: |
+          ext=""
+          if [ "$RUNNER_OS" = Windows ]; then ext=".exe"; fi
+          while read -r folder binary; do
+            [ -n "$folder" ] || continue
+            mkdir -p "stage/$folder"
+            cp "target/$TARGET/release/$binary$ext" "stage/$folder/"
+            if [ "$folder" = pdfium ]; then
+              cp "pdfium-src/$PDFIUM_LIBRARY" pdfium-src/LICENSE "stage/$folder/"
+            fi
+          done <<< "$PLUGINS"
+      - name: Install fonts
+        if: matrix.selftest && runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+      - name: Self-test
+        if: matrix.selftest
+        run: |
+          ext=""
+          if [ "$RUNNER_OS" = Windows ]; then ext=".exe"; fi
+          mkdir -p samples
+          printf '= Report\n\nHello *world*.\n' > samples/report.typ
+          echo 'iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAYAAAChS3wfAAAAbklEQVR42u3YMREAIAwDwCphRgRKUIccXIGDMgM/dMzQn3KJ0ufIbra6srs9HwAAAAAAAMDHAK8/eMoDAAAAAAAAPwNoggAAAAAAAIA9QBMEAAAAAAAA7AGaIAAAAAAAAGAP0AQBAAAAAACA5wE2Ea9DaTJm5PEAAAAASUVORK5CYII=' | base64 --decode > samples/sample.png
+          while read -r folder binary; do
+            [ -n "$folder" ] || continue
+            case "$folder" in
+              typst) set -- --selftest samples/report.typ ;;
+              image-annotator) set -- --selftest samples/sample.png ;;
+              ipynb | sqlite-viewer | agent) continue ;;
+              *) set -- --selftest ;;
+            esac
+            echo "::group::$folder"
+            "stage/$folder/$binary$ext" "$@"
+            echo "::endgroup::"
+          done <<< "$PLUGINS"
+      - name: Package
+        env:
+          TARGET_NAME: ${{ matrix.name }}
+        run: |
+          ext=""
+          if [ "$RUNNER_OS" = Windows ]; then ext=".exe"; fi
+          mkdir -p dist
+          root=$PWD
+          while read -r folder binary; do
+            [ -n "$folder" ] || continue
+            zip="dist/$folder-$TARGET_NAME.zip"
+            if [ "$RUNNER_OS" = Windows ]; then
+              pwsh -NoProfile -Command "Compress-Archive -Path 'stage/$folder/*' -DestinationPath '$zip'"
+            else
+              (cd "stage/$folder" && zip -q -r "$root/$zip" .)
+              unzip -Z "$zip" "$binary" | grep -q '^-rwx' || {
+                echo "$zip does not keep the executable bit on $binary" >&2
+                exit 1
+              }
+            fi
+          done <<< "$PLUGINS"
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zip-${{ matrix.name }}
+          path: dist/*.zip
+          if-no-files-found: error
+
+  release:
+    needs: [tag, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: zip-*
+          path: dist
+          merge-multiple: true
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.tag.outputs.name }}
+        run: |
+          ls -l dist
+          gh release create "$TAG" dist/*.zip \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "$TAG" \
+            --generate-notes

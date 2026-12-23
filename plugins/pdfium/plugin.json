@@ -1,0 +1,29 @@
+{
+  "$schema": "https://winc.si/schema/plugin.schema.json",
+  "manifestVersion": 1,
+  "type": "code",
+  "license": "MIT",
+  "id": "winc.pdfium",
+  "name": "%plugin.name%",
+  "version": "1.0.0",
+  "winc": ">=0.3.602",
+  "description": "%plugin.description%",
+  "permissions": [
+    { "kind": "process", "command": "${plugin:dir}/.winc-bin/winc-pdfium" },
+    { "kind": "process", "command": "${plugin:dir}/.winc-bin/winc-pdfium.exe" },
+    "file"
+  ],
+  "main": {
+    "command": {
+      "macos": "${plugin:dir}/.winc-bin/winc-pdfium",
+      "linux": "${plugin:dir}/.winc-bin/winc-pdfium",
+      "windows": "${plugin:dir}/.winc-bin/winc-pdfium.exe"
+    },
+    "platforms": ["macos", "linux", "windows"]
+  },
+  "contributes": {
+    "pages": [
+      { "id": "pdf", "title": "%page.pdf%", "opens": ["*.pdf"], "icon": "icons/pdf.svg" }
+    ]
+  }
+}

@@ -1,0 +1,92 @@
+{
+  "$schema": "https://winc.si/schema/plugin.schema.json",
+  "manifestVersion": 1,
+  "type": "code",
+  "license": "MIT",
+  "id": "winc.agent",
+  "name": "%plugin.name%",
+  "version": "1.0.0",
+  "winc": ">=0.3.602",
+  "description": "%plugin.description%",
+  "permissions": ["process", "file", "edit"],
+  "requires": [
+    {
+      "program": "node",
+      "message": "%requires.node%",
+      "url": "https://nodejs.org/en/download"
+    },
+    {
+      "program": "npm",
+      "message": "%requires.npm%",
+      "url": "https://nodejs.org/en/download"
+    }
+  ],
+  "main": {
+    "command": {
+      "macos": "${plugin:dir}/.winc-bin/winc-agent",
+      "linux": "${plugin:dir}/.winc-bin/winc-agent",
+      "windows": "${plugin:dir}/.winc-bin/winc-agent.exe"
+    },
+    "platforms": ["macos", "linux", "windows"]
+  },
+  "contributes": {
+    "settings": [
+      {
+        "key": "anthropicApiKeyFile",
+        "title": "%setting.anthropicApiKeyFile.title%",
+        "description": "%setting.anthropicApiKeyFile.description%",
+        "type": "file",
+        "default": ""
+      },
+      {
+        "key": "openaiApiKeyFile",
+        "title": "%setting.openaiApiKeyFile.title%",
+        "description": "%setting.openaiApiKeyFile.description%",
+        "type": "file",
+        "default": ""
+      },
+      {
+        "key": "geminiApiKeyFile",
+        "title": "%setting.geminiApiKeyFile.title%",
+        "description": "%setting.geminiApiKeyFile.description%",
+        "type": "file",
+        "default": ""
+      }
+    ],
+    "menus": [
+      {
+        "command": "main:winc.agent.attach",
+        "where": ["file", "tab"],
+        "title": "%menu.attach%",
+        "when": {
+          "extensions": ["png", "jpg", "jpeg", "gif", "webp"]
+        }
+      },
+      {
+        "command": "main:winc.agent.add-selection",
+        "where": ["selection"],
+        "title": "%menu.addSelection%"
+      }
+    ],
+    "keybindings": [
+      {
+        "key": "alt+cmd+i",
+        "command": "main:winc.agent.add-selection",
+        "platforms": ["macos"]
+      },
+      {
+        "key": "ctrl+alt+i",
+        "command": "main:winc.agent.add-selection",
+        "platforms": ["linux", "windows"]
+      }
+    ],
+    "pages": [
+      {
+        "id": "agent",
+        "title": "%page.title%",
+        "where": "panel",
+        "icon": "winc:generate"
+      }
+    ]
+  }
+}

@@ -1,0 +1,13 @@
+[package]
+name = "winc-agent"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "winc-agent"
+path = "src/main.rs"
+
+[dependencies]
+serde_json = "1"
+winc-plugin = { path = "../../crates/winc-plugin" }

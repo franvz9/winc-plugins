@@ -1,0 +1,18 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/winc-plugin",
+    "plugins/agent",
+    "plugins/image-annotator",
+    "plugins/ipynb",
+    "plugins/ipynb/charts",
+    "plugins/pdfium",
+    "plugins/sqlite-viewer",
+    "plugins/typst",
+]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+strip = true

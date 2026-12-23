@@ -1,0 +1,23 @@
+[package]
+name = "winc-image-annotator"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "winc-image-annotator"
+path = "src/main.rs"
+
+[dependencies]
+png = "0.18"
+crc32fast = "1"
+ttf-parser = { version = "0.25", default-features = false, features = ["std"] }
+ab_glyph_rasterizer = "0.1"
+memmap2 = "0.9"
+unicode-normalization = { version = "0.1", default-features = false }
+unicode-properties = { version = "0.1", default-features = false, features = ["general-category"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+winc-plugin = { path = "../../crates/winc-plugin" }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

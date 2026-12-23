@@ -1,0 +1,33 @@
+{
+  "$schema": "https://winc.si/schema/plugin.schema.json",
+  "manifestVersion": 1,
+  "type": "code",
+  "license": "MIT",
+  "id": "winc.image-annotator",
+  "name": "%plugin.name%",
+  "version": "1.0.0",
+  "winc": ">=0.3.602",
+  "description": "%plugin.description%",
+  "permissions": [
+    { "kind": "process", "command": "${plugin:dir}/.winc-bin/winc-image-annotator" },
+    { "kind": "process", "command": "${plugin:dir}/.winc-bin/winc-image-annotator.exe" }
+  ],
+  "main": {
+    "command": {
+      "macos": "${plugin:dir}/.winc-bin/winc-image-annotator",
+      "linux": "${plugin:dir}/.winc-bin/winc-image-annotator",
+      "windows": "${plugin:dir}/.winc-bin/winc-image-annotator.exe"
+    },
+    "platforms": ["macos", "linux", "windows"]
+  },
+  "contributes": {
+    "pages": [
+      {
+        "id": "annotate",
+        "title": "%plugin.name%",
+        "icon": "icons/annotate.svg",
+        "opens": ["*.png"]
+      }
+    ]
+  }
+}

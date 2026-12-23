@@ -1,0 +1,38 @@
+{
+  "$schema": "https://winc.si/schema/plugin.schema.json",
+  "manifestVersion": 1,
+  "type": "code",
+  "license": "MIT",
+  "id": "winc.typst",
+  "name": "%plugin.name%",
+  "version": "1.0.0",
+  "winc": ">=0.3.602",
+  "description": "%plugin.description%",
+  "permissions": [
+    { "kind": "process", "command": "${plugin:dir}/.winc-bin/winc-typst" },
+    { "kind": "process", "command": "${plugin:dir}/.winc-bin/winc-typst.exe" },
+    "file"
+  ],
+  "main": {
+    "command": {
+      "macos": "${plugin:dir}/.winc-bin/winc-typst",
+      "linux": "${plugin:dir}/.winc-bin/winc-typst",
+      "windows": "${plugin:dir}/.winc-bin/winc-typst.exe"
+    },
+    "platforms": ["macos", "linux", "windows"]
+  },
+  "contributes": {
+    "pages": [
+      {
+        "id": "typeset",
+        "title": "%page.title%",
+        "icon": "icons/preview.svg",
+        "where": "preview",
+        "preview": {
+          "languages": ["typst"],
+          "patterns": ["*.typ"]
+        }
+      }
+    ]
+  }
+}

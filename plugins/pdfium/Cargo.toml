@@ -1,0 +1,23 @@
+[package]
+name = "winc-pdfium"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "winc-pdfium"
+path = "src/main.rs"
+
+[dependencies]
+pdfium-render = { version = "0.9.7", default-features = false, features = ["pdfium_8125"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.10"
+memmap2 = "0.9"
+unicode-segmentation = "1.14"
+unicode-properties = { version = "0.1", default-features = false, features = ["general-category"] }
+unicode-bidi = { version = "0.3", default-features = false, features = ["std", "hardcoded-data"] }
+winc-plugin = { path = "../../crates/winc-plugin" }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
