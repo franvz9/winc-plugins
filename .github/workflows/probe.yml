@@ -7,11 +7,8 @@ permissions:
   contents: read
 
 jobs:
-  macos-14:
-    runs-on: macos-14
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 3
     steps:
-      - run: echo "macos-14 ok" && uname -m
-  macos-13:
-    runs-on: macos-13
-    steps:
-      - run: echo "macos-13 ok" && uname -m
+      - run: echo "macos ok" && uname -m
