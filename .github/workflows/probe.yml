@@ -1,0 +1,21 @@
+name: Probe
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ubuntu:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "ubuntu ok" && uname -m
+  macos-latest:
+    runs-on: macos-latest
+    steps:
+      - run: echo "macos-latest ok" && uname -m
+  macos-26:
+    runs-on: macos-26
+    steps:
+      - run: echo "macos-26 ok" && uname -m
