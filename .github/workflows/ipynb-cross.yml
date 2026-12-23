@@ -1,0 +1,66 @@
+name: ipynb cross build
+
+# Build the ipynb plugin's arm64 binary on an Intel runner. The macOS arm64 hosted pool is
+# under capacity constraints (queued jobs cancel after ~15 minutes without acquiring a
+# runner), while the Intel pool is healthy; Rust cross-compiles aarch64-apple-darwin with
+# the same Apple SDK toolchain. The binary cannot be executed here, so packaging only.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/ipynb-cross.yml", "plugins/ipynb/**", "Cargo.toml", "Cargo.lock"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  TARGET: aarch64-apple-darwin
+
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust with the cross target
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          rustup target add "$TARGET"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ipynb-cross
+      - name: Build
+        run: cargo build --release --locked -p winc-ipynb --target "$TARGET"
+      - name: Stage plugin folder
+        run: |
+          binary="target/$TARGET/release/winc-ipynb"
+          file -b "$binary" | grep -q 'Mach-O 64-bit executable arm64'
+          stage="stage/ipynb"
+          mkdir -p "$stage/.winc-bin"
+          cp plugins/ipynb/plugin.json "$stage/"
+          cp plugins/ipynb/README.md plugins/ipynb/README.zh-CN.md \
+            plugins/ipynb/LICENSE plugins/ipynb/CHANGELOG.md "$stage/" 2>/dev/null || true
+          cp -R plugins/ipynb/locales "$stage/locales"
+          cp -R plugins/ipynb/icons "$stage/icons"
+          cp "$binary" "$stage/.winc-bin/winc-ipynb"
+          chmod +x "$stage/.winc-bin/winc-ipynb"
+      - name: Package
+        run: |
+          mkdir -p dist
+          (cd stage/ipynb && zip -q -r "$PWD/../ipynb-macos-arm64.zip" .)
+          unzip -Z stage/ipynb-macos-arm64.zip .winc-bin/winc-ipynb | grep -q '^-rwx' || {
+            echo "zip does not keep the executable bit on winc-ipynb" >&2
+            exit 1
+          }
+          ls -l stage
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipynb-macos-arm64
+          path: stage/ipynb-macos-arm64.zip
+          if-no-files-found: error
