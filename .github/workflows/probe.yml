@@ -7,8 +7,13 @@ permissions:
   contents: read
 
 jobs:
-  macos:
-    runs-on: macos-latest
+  macos-15-intel:
+    runs-on: macos-15-intel
     timeout-minutes: 3
     steps:
-      - run: echo "macos ok" && uname -m
+      - run: echo "macos-15-intel ok" && uname -m
+  macos-26-intel:
+    runs-on: macos-26-intel
+    timeout-minutes: 3
+    steps:
+      - run: echo "macos-26-intel ok" && uname -m
