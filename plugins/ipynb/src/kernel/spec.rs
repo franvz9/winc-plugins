@@ -219,6 +219,153 @@ fn native_spec() -> Option<Spec> {
     })
 }
 
+/// 各常见位置上的 conda 安装前缀（`base` 环境）。
+fn conda_bases() -> Vec<PathBuf> {
+    let mut bases = Vec::new();
+    let mut add = |p: PathBuf| {
+        if !bases.contains(&p) {
+            bases.push(p);
+        }
+    };
+    // `CONDA_EXE` 指向 `<base>/bin/conda`；Windows 上装在 `Scripts` 里。
+    if let Some(exe) = env::var_os("CONDA_EXE") {
+        let dir = PathBuf::from(exe);
+        let bin = dir.parent().and_then(|p| {
+            let name = p.file_name()?.to_string_lossy().to_lowercase();
+            (name == "scripts").then_some(p.parent()).flatten()
+        });
+        if let Some(prefix) = bin.and_then(|p| p.parent()) {
+            add(prefix.to_path_buf());
+        }
+    }
+    if let Some(home) = home() {
+        add(home.join("miniconda3"));
+        add(home.join("anaconda3"));
+        if cfg!(target_os = "macos") {
+            add(home.join("opt").join("miniconda3"));
+            add(home.join("opt").join("anaconda3"));
+        }
+    }
+    add(PathBuf::from("/opt/homebrew/Caskroom/miniconda/base"));
+    add(PathBuf::from("/opt/homebrew/Caskroom/miniforge/base"));
+    add(PathBuf::from("/usr/local/Caskroom/miniconda/base"));
+    add(PathBuf::from("/opt/anaconda3"));
+    add(PathBuf::from("/usr/local/anaconda3"));
+    bases
+}
+
+/// `python` 所在环境带有 `ipykernel` 时返回真。包装在 `lib/python3.*`（Windows 上 `Lib`）的
+/// `site-packages` 下，检查目录比启动解释器快得多。
+fn has_ipykernel(python: &Path) -> bool {
+    let Some(bin) = python.parent() else {
+        return false;
+    };
+    let packages = if cfg!(windows) {
+        bin.join("Lib").join("site-packages")
+    } else {
+        let Some(prefix) = bin.parent() else {
+            return false;
+        };
+        let lib = prefix.join("lib");
+        let Ok(entries) = std::fs::read_dir(&lib) else {
+            return false;
+        };
+        let mut dirs: Vec<_> = entries.flatten().collect();
+        dirs.sort_by_key(|e| e.file_name());
+        match dirs
+            .into_iter()
+            .rev()
+            .find(|e| e.file_name().to_string_lossy().starts_with("python3"))
+        {
+            Some(e) => e.path().join("site-packages"),
+            None => return false,
+        }
+    };
+    packages.join("ipykernel").is_dir()
+}
+
+/// 动态内核的名字限定为规范目录名允许的字符；环境名里的其他字符折叠成 `_`。
+fn conda_kernel_name(env_name: &str) -> String {
+    format!(
+        "conda-{}",
+        env_name
+            .to_lowercase()
+            .chars()
+            .map(|c| {
+                if c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '.' | '_' | '-') {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect::<String>()
+    )
+}
+
+/// conda 环境的动态内核：各 base 本身和它们的 `envs` 下每个带 `ipykernel` 的环境。不依赖
+/// 注册过的 kernelspec；[`find_all`] 里同名注册规范的优先级更高。带不上 `ipykernel` 的环境
+/// 无法启动内核，不进入列表。
+fn conda_kernels() -> BTreeMap<String, Spec> {
+    let mut found = BTreeMap::new();
+    let mut add = |name: String, display: String, python: PathBuf| {
+        if found.contains_key(&name) || !has_ipykernel(&python) {
+            return;
+        }
+        found.insert(
+            name.clone(),
+            Spec {
+                name,
+                dir: PathBuf::new(),
+                argv: vec![
+                    python.to_string_lossy().into_owned(),
+                    "-m".to_owned(),
+                    "ipykernel_launcher".to_owned(),
+                    "-f".to_owned(),
+                    "{connection_file}".to_owned(),
+                ],
+                display_name: display,
+                language: "python".to_owned(),
+                env: Vec::new(),
+                interrupt_message: cfg!(windows),
+            },
+        );
+    };
+    let python_in = |prefix: &Path| {
+        if cfg!(windows) {
+            prefix.join("python.exe")
+        } else {
+            prefix.join("bin").join("python3")
+        }
+    };
+    let bases = conda_bases();
+    for base in &bases {
+        let Ok(entries) = std::fs::read_dir(base.join("envs")) else {
+            continue;
+        };
+        let mut dirs: Vec<_> = entries.flatten().collect();
+        dirs.sort_by_key(|e| e.file_name());
+        for entry in dirs {
+            if !entry.path().is_dir() {
+                continue;
+            }
+            let env_name = entry.file_name().to_string_lossy().into_owned();
+            add(
+                conda_kernel_name(&env_name),
+                format!("Python 3 (conda: {env_name})"),
+                python_in(&entry.path()),
+            );
+        }
+    }
+    for base in &bases {
+        add(
+            conda_kernel_name("base"),
+            "Python 3 (conda base)".to_owned(),
+            python_in(base),
+        );
+    }
+    found
+}
+
 /// 按名称列出所有已安装的内核。
 pub fn find_all() -> BTreeMap<String, Spec> {
     let mut found = BTreeMap::new();
@@ -241,6 +388,10 @@ pub fn find_all() -> BTreeMap<String, Spec> {
                 found.insert(name, spec);
             }
         }
+    }
+    // conda 的 base 和 `envs` 下带 `ipykernel` 的环境也进列表；注册过的同名规范优先。
+    for (name, spec) in conda_kernels() {
+        found.entry(name).or_insert(spec);
     }
     if !found.contains_key(NATIVE_KERNEL)
         && let Some(spec) = native_spec()
